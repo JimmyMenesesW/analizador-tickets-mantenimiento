@@ -3,34 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Analizador de tickets de mantenimiento informatico</title>
+  <title>Validador de tickets de soporte</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
 </head>
 <body>
   <main class="page">
     <header class="hero">
-      <div class="eyebrow"><span class="logo">▤</span> MESA DE SOPORTE <span class="eyebrow-line"></span> PROYECTO DE COMPILADORES</div>
-      <h1>Analizador de tickets de<br><span>mantenimiento informático</span></h1>
-      <p>Carga o escribe un ticket y revisa, paso a paso, cómo se reconoce su estructura, se comprueban sus reglas y se genera una salida JSON.</p>
-      <div class="hero-note"><span class="dot"></span> Prototipo académico · Datos de demostración sintéticos</div>
+      <div class="eyebrow"><span class="logo">▤</span> MESA DE AYUDA <span class="eyebrow-line"></span> SOPORTE TÉCNICO</div>
+      <h1>Validador de tickets<br><span>de soporte técnico</span></h1>
+      <p>Revisa la estructura y los datos de un ticket antes de que continúe al proceso de asignación. Puedes escribirlo aquí o cargar un archivo TXT.</p>
+      <div class="hero-note"><span class="dot"></span> Analizador formal académico · Ejemplos sintéticos</div>
     </header>
+
+    <section class="case-intro" aria-labelledby="caseTitle">
+      <div class="case-heading"><small>CASO / VALIDACIÓN DE TICKETS</small><h2 id="caseTitle">¿Qué hace el analizador?</h2><p>El sistema participa después del registro y antes de la asignación al técnico.</p></div>
+      <div class="case-stages">
+        <article><span>01</span><div><h3>Análisis léxico</h3><p>Reconoce códigos, tipo, prioridad, estado, fechas y diagnóstico.</p></div></article>
+        <article><span>02</span><div><h3>Análisis sintáctico</h3><p>Comprueba que los campos estén completos y en el orden definido.</p></div></article>
+        <article><span>03</span><div><h3>Validación semántica</h3><p>Revisa prefijos, fechas y coherencia entre estado y cierre.</p></div></article>
+      </div>
+      <p class="case-outcome">Si encuentra un error, indica la causa para corregir el ticket. Si pasa las validaciones, muestra el resultado y genera JSON. La asignación y solución del problema quedan a cargo del proceso de soporte.</p>
+    </section>
 
     <section class="flow" aria-label="Proceso de analisis">
       <div class="step" id="step-input">
-        <div class="step-head blue"><div><small>PASO 01 / ENTRADA</small><h2>Carga del ticket</h2></div><span class="step-number">01</span></div>
+        <div class="step-head blue"><div><small>PASO 01 / INGRESO DE DATOS</small><h2>Ingresa el ticket</h2></div><span class="step-number">01</span></div>
         <div class="step-body">
           <div class="input-grid">
             <div class="upload" id="dropZone">
               <div class="upload-icon">⇧</div>
-              <strong>Arrastra tu archivo aquí</strong>
-              <span>o selecciónalo desde tu dispositivo</span>
+              <strong>Carga un archivo con el ticket</strong>
+              <span>Arrástralo aquí o selecciónalo desde tu dispositivo</span>
               <label class="button button-blue" for="fileInput">Seleccionar archivo TXT</label>
               <input id="fileInput" type="file" accept=".txt,text/plain" hidden>
               <small id="fileName">Formato admitido: .TXT · Un ticket por archivo</small>
             </div>
             <div class="editor">
-              <div class="editor-top"><label for="ticketText">También puedes escribir o pegar el ticket</label><span>ENTRADA FORMAL</span></div>
+              <div class="editor-top"><label for="ticketText">O escribe o pega el ticket</label><span>ENTRADA DE TEXTO</span></div>
               <textarea id="ticketText" spellcheck="false" placeholder="TICKET TK-001; EQUIPO=EQ-001; TIPO=correctivo; ..."></textarea>
               <div class="editor-actions"><button type="button" class="text-button" id="validExample">Usar ejemplo válido</button><button type="button" class="text-button" id="invalidExample">Usar ejemplo con error</button><button type="button" class="text-button" id="clearInput">Limpiar</button></div>
             </div>
