@@ -19,9 +19,9 @@
     <section class="case-intro" aria-labelledby="caseTitle">
       <div class="case-heading"><small>CASO / VALIDACIÓN DE TICKETS</small><h2 id="caseTitle">¿Qué hace el analizador?</h2><p>El sistema participa después del registro y antes de la asignación al técnico.</p></div>
       <div class="case-stages">
-        <article><span>01</span><div><h3>Análisis léxico</h3><p>Reconoce códigos, tipo, prioridad, estado, fechas y diagnóstico.</p></div></article>
-        <article><span>02</span><div><h3>Análisis sintáctico</h3><p>Comprueba que los campos estén completos y en el orden definido.</p></div></article>
-        <article><span>03</span><div><h3>Validación semántica</h3><p>Revisa prefijos, fechas y coherencia entre estado y cierre.</p></div></article>
+        <article><span>01</span><div><h3>Análisis léxico</h3><p>Reconoce códigos, usuario, área, equipo, tipo de atención, prioridad, fecha y detalle.</p></div></article>
+        <article><span>02</span><div><h3>Análisis sintáctico</h3><p>Comprueba que los diez campos aparezcan completos y en el orden definido.</p></div></article>
+        <article><span>03</span><div><h3>Validación semántica</h3><p>Comprueba que la fecha exista y que la prioridad corresponda al área.</p></div></article>
       </div>
       <p class="case-outcome">Si encuentra un error, indica la causa para corregir el ticket. Si pasa las validaciones, muestra el resultado y genera JSON. La asignación y solución del problema quedan a cargo del proceso de soporte.</p>
     </section>
@@ -41,11 +41,11 @@
             </div>
             <div class="editor">
               <div class="editor-top"><label for="ticketText">O escribe o pega el ticket</label><span>ENTRADA DE TEXTO</span></div>
-              <textarea id="ticketText" spellcheck="false" placeholder="TICKET TK-001; EQUIPO=EQ-001; TIPO=correctivo; ..."></textarea>
+              <textarea id="ticketText" spellcheck="false" placeholder="TICKET=TK-001; USUARIO=Maria_Lopez; AREA=Contabilidad; ..."></textarea>
               <div class="editor-actions"><button type="button" class="text-button" id="validExample">Usar ejemplo válido</button><button type="button" class="text-button" id="invalidExample">Usar ejemplo con error</button><button type="button" class="text-button" id="clearInput">Limpiar</button></div>
             </div>
           </div>
-          <div class="format-example"><div class="format-header"><div><small>FORMATO ESPERADO</small><h3>Ejemplo de ticket válido</h3></div><button type="button" class="text-button" id="useShownExample">Usar este ejemplo →</button></div><pre>TICKET TK-001; EQUIPO=EQ-001; TIPO=correctivo; PRIORIDAD=alta; ESTADO=cerrado; APERTURA=2026-10-01; DIAGNOSTICO=cambio_de_disco; CIERRE=2026-10-02</pre><p>Los campos deben aparecer en ese orden. Se admiten saltos de línea entre campos.</p></div>
+          <div class="format-example"><div class="format-header"><div><small>FORMATO ESPERADO</small><h3>Ejemplo de ticket válido</h3></div><button type="button" class="text-button" id="useShownExample">Usar este ejemplo →</button></div><pre>TICKET=TK-001; USUARIO=Maria_Lopez; AREA=Contabilidad; EQUIPO=EQ-001; TIPO_DE_EQUIPO=laptop; UBICACION=Piso_2_Oficina_15; TIPO_DE_ATENCION=soporte; DETALLE_DEL_PROBLEMA=equipo_no_enciende; PRIORIDAD=alta; FECHA_DE_APERTURA=2026-10-01</pre><p>Los diez campos deben aparecer en ese orden. El ticket se valida antes de asignarlo.</p></div>
           <div class="action-row"><p>El formato del ticket usa un orden fijo. Se admiten espacios y saltos de línea entre los campos.</p><button class="button button-blue analyze" id="analyzeButton" type="button">Analizar ticket <span>→</span></button></div>
         </div>
       </div>
@@ -60,13 +60,24 @@
       <div class="step" id="step-process">
         <div class="step-head navy"><div><small>PASO 03 / PROCESO INTERNO</small><h2>¿Qué revisó el analizador?</h2></div><span class="step-number">03</span></div>
         <div class="step-body"><div class="tabs" role="tablist" aria-label="Vistas del proceso interno"><button type="button" class="tab active" id="tab-summary" role="tab" aria-selected="true" aria-controls="panel-summary" data-panel="summary">Resumen del análisis</button><button type="button" class="tab" id="tab-tokens" role="tab" aria-selected="false" aria-controls="panel-tokens" data-panel="tokens">Cada token</button><button type="button" class="tab" id="tab-grammar" role="tab" aria-selected="false" aria-controls="panel-grammar" data-panel="grammar">Gramática y árbol</button></div><div id="panel-summary" role="tabpanel" aria-labelledby="tab-summary"><div class="stage-grid">
-          <article class="stage-card"><div class="stage-label"><span>01</span><h3>Análisis léxico</h3></div><p>Reconoce los valores como códigos, fechas, estados y prioridades.</p><div id="lexicalContent" class="stage-content muted">Analiza un ticket para ver sus tokens.</div></article>
-          <article class="stage-card"><div class="stage-label"><span>02</span><h3>Análisis sintáctico</h3></div><p>Comprueba que los campos aparezcan en el orden definido por la gramática.</p><div id="syntaxContent" class="stage-content muted">La estructura aún no se ha comprobado.</div></article>
-          <article class="stage-card"><div class="stage-label"><span>03</span><h3>Análisis semántico</h3></div><p>Verifica fechas reales y coherencia entre estado, diagnóstico y cierre.</p><div id="semanticContent" class="stage-content muted">Las reglas se muestran tras una entrada sintácticamente válida.</div></article>
-        </div></div><div id="panel-tokens" role="tabpanel" aria-labelledby="tab-tokens" hidden><div class="token-intro"><h3>Detalle de cada token identificado</h3><p>Incluye palabras clave, separadores y valores. El patrón describe la clase del token. Los diagramas AFN y AFD muestran el recorrido que acepta exactamente el valor encontrado.</p></div><div id="tokenDetails" class="token-details empty-panel">Analiza un ticket para ver el detalle de sus tokens.</div></div><div id="panel-grammar" role="tabpanel" aria-labelledby="tab-grammar" hidden><div class="grammar-grid"><div><h3>Producción principal</h3><pre>start → TICKET ID ; EQUIPO = ID ;
-        TIPO = TIPO ; PRIORIDAD = PRIORIDAD ;
-        ESTADO = ESTADO ; APERTURA = FECHA ;
-        DIAGNOSTICO = VALOR ; CIERRE = (FECHA | NA)</pre><p>Lark comprueba esta secuencia mediante un analizador LALR.</p></div><div><h3>Árbol sintáctico del ticket</h3><div id="syntaxTree" class="syntax-tree empty-panel">Analiza un ticket con sintaxis válida para ver el árbol.</div></div></div></div></div>
+          <article class="stage-card"><div class="stage-label"><span>01</span><h3>Análisis léxico</h3></div><p>Reconoce cada valor según el grupo de token definido.</p><div id="lexicalContent" class="stage-content muted">Analiza un ticket para ver sus tokens.</div></article>
+          <article class="stage-card"><div class="stage-label"><span>02</span><h3>Análisis sintáctico</h3></div><p>Comprueba el orden y la estructura de los diez campos.</p><div id="syntaxContent" class="stage-content muted">La estructura aún no se ha comprobado.</div></article>
+          <article class="stage-card"><div class="stage-label"><span>03</span><h3>Validación semántica</h3></div><p>Verifica que la fecha exista y que la prioridad base corresponda al área.</p><div id="semanticContent" class="stage-content muted">Las reglas se muestran tras una entrada sintácticamente válida.</div></article>
+        </div></div><div id="panel-tokens" role="tabpanel" aria-labelledby="tab-tokens" hidden><div class="token-intro"><h3>Detalle de cada token identificado</h3><p>Incluye palabras clave, separadores y valores. El patrón describe la clase del token. Los diagramas AFN y AFD muestran el recorrido que acepta exactamente el valor encontrado.</p></div><div id="tokenDetails" class="token-details empty-panel">Analiza un ticket para ver el detalle de sus tokens.</div></div><div id="panel-grammar" role="tabpanel" aria-labelledby="tab-grammar" hidden><div class="grammar-grid"><div><h3>Gramática del ticket</h3><pre>ticket → campo_ticket ; campo_usuario ; campo_area ; campo_equipo ; campo_tipo_equipo ; campo_ubicacion ; campo_atencion ; campo_detalle ; campo_prioridad ; campo_fecha
+campo_ticket → TICKET = ID_TICKET
+campo_usuario → USUARIO = USUARIO
+campo_area → AREA = AREA
+campo_equipo → EQUIPO = ID_EQUIPO
+campo_tipo_equipo → TIPO_DE_EQUIPO = TIPO_EQUIPO
+campo_ubicacion → UBICACION = UBICACION
+campo_atencion → TIPO_DE_ATENCION = TIPO_ATENCION
+campo_detalle → DETALLE_DEL_PROBLEMA = DETALLE_PROBLEMA
+campo_prioridad → PRIORIDAD = PRIORIDAD
+campo_fecha → FECHA_DE_APERTURA = FECHA
+
+; = separador entre campos (no va después del último)
+ID_TICKET → TK- dígito dígito dígito
+FECHA → dígito⁴ - dígito² - dígito²</pre><p>Los diez campos deben aparecer en el orden indicado. Cada campo contiene su palabra clave, el signo igual y un valor reconocido como token.</p>div><div><h3>Árboles generales del ticket</h3><p class="tree-intro">La raíz representa el registro completo y cada rama corresponde a uno de sus campos.</p><section class="general-tree-section"><h4>Árbol sintáctico general</h4><div id="syntaxTree" class="syntax-tree empty-panel">Analiza un ticket con sintaxis válida para ver el árbol.</div></section><section class="general-tree-section"><h4>Árbol semántico general</h4><div id="semanticTree" class="syntax-tree empty-panel">Las relaciones semánticas aparecen después del análisis.</div></section></div></div></div></div>
       </div>
 
       <div class="connector"><span>↓</span></div>
@@ -76,11 +87,20 @@
       </div>
     </section>
 
-    <section class="reference" aria-labelledby="referenceTitle"><div class="reference-title"><small>REFERENCIA RÁPIDA</small><h2 id="referenceTitle">Reglas del formato</h2><p>El prototipo usa una gramática de campos y reglas de negocio para tickets informáticos.</p></div><div class="reference-grid"><div><h3>Campos obligatorios</h3><p>Ticket · Equipo · Tipo · Prioridad · Estado · Apertura · Diagnóstico · Cierre</p></div><div><h3>Valores admitidos</h3><p>Tipo: preventivo o correctivo. Prioridad: baja, media o alta. Estado: abierto, asignado, en_proceso o cerrado.</p></div><div><h3>Reglas de cierre</h3><p>Un ticket cerrado necesita diagnóstico y fecha de cierre. Uno no cerrado debe indicar <code>CIERRE=NA</code>.</p></div></div></section>
+    <section class="reference" aria-labelledby="referenceTitle"><div class="reference-title"><small>PROCESO INTERNO</small><h2 id="referenceTitle">Análisis léxico: tabla de tokens</h2><p>Los ejemplos ilustran lexemas; los patrones indican las formas aceptadas por cada agrupador.</p></div><div class="token-table-wrap"><table class="token-table"><thead><tr><th>Token (agrupador)</th><th>Lexemas</th><th>Notación Regex</th><th>Lenguaje</th><th>Notación por conjuntos</th></tr></thead><tbody>
+      <tr><td>mi_codigo_de_ticket</td><td>TK-001, TK-245</td><td><code>TK-[0-9]{3}</code></td><td><code>L = { TK-d₁d₂d₃ | dᵢ ∈ D }</code></td><td><code>D³</code></td></tr>
+      <tr><td>mi_usuario</td><td>Maria_Lopez, Juan</td><td><code>[A-Za-z]+(_[A-Za-z]+)*</code></td><td><code>L = letras+ (_ letras+)*</code></td><td><code>Letras⁺ (_ Letras⁺)*</code></td></tr>
+      <tr><td>mi_area</td><td>Administracion, Contabilidad, Recursos_Humanos, Ventas, Logistica</td><td><code>Administracion|Contabilidad|Recursos_Humanos|Ventas|Logistica</code></td><td><code>L = {Administracion, Contabilidad, Recursos_Humanos, Ventas, Logistica}</code></td><td><code>A = {Administracion, Contabilidad, Recursos_Humanos, Ventas, Logistica}</code></td></tr>
+      <tr><td>mi_codigo_de_equipo</td><td>EQ-001, EQ-245</td><td><code>EQ-[0-9]{3}</code></td><td><code>L = { EQ-d₁d₂d₃ | dᵢ ∈ D }</code></td><td><code>D³</code></td></tr>
+      <tr><td>mi_tipo_de_equipo</td><td>laptop, pantalla, proyector</td><td><code>[A-Za-z0-9]+(_[A-Za-z0-9]+)*</code></td><td><code>L = palabras/números unidos opcionalmente por _</code></td><td><code>(Letras ∪ D)⁺ (_ (Letras ∪ D)⁺)*</code></td></tr>
+      <tr><td>mi_ubicacion</td><td>Piso_2_Oficina_15</td><td><code>[A-Za-z0-9]+(_[A-Za-z0-9]+)*</code></td><td><code>L = palabras/números unidos opcionalmente por _</code></td><td><code>(Letras ∪ D)⁺ (_ (Letras ∪ D)⁺)*</code></td></tr>
+      <tr><td>mi_tipo_de_atencion</td><td>soporte, mantenimiento</td><td><code>soporte|mantenimiento</code></td><td><code>L = {soporte, mantenimiento}</code></td><td><code>T = {soporte, mantenimiento}</code></td></tr>
+      <tr><td>mi_detalle_del_problema</td><td>equipo_no_enciende</td><td><code>[a-z_]+</code></td><td><code>L = letras minúsculas y _</code></td><td><code>{a,…,z,_}⁺</code></td></tr>
+      <tr><td>mi_prioridad</td><td>baja, media, alta</td><td><code>baja|media|alta</code></td><td><code>L = {baja, media, alta}</code></td><td><code>P = {baja, media, alta}</code></td></tr>
+      <tr><td>mi_fecha_de_apertura</td><td>2026-10-01</td><td><code>[0-9]{4}-[0-9]{2}-[0-9]{2}</code></td><td><code>L = AAAA-MM-DD</code></td><td><code>D⁴-D²-D²</code></td></tr>
+      </tbody></table></div><p class="set-legend"><strong>Notación:</strong> D = {0,1,2,3,4,5,6,7,8,9}; Letras = {A–Z, a–z}. Prioridad base configurada en el prototipo: Contabilidad y Ventas = alta; Administración y Recursos Humanos = media; Logística = baja.</p></section>
     <footer>Proyecto académico · Analizador formal de tickets de mantenimiento informático</footer>
   </main>
-  <script id="examples" type="application/json">{"valid":"TICKET TK-001; EQUIPO=EQ-001; TIPO=correctivo; PRIORIDAD=alta; ESTADO=cerrado; APERTURA=2026-10-01; DIAGNOSTICO=cambio_de_disco; CIERRE=2026-10-02","invalid":"TICKET TK-002; EQUIPO=EQ-003; TIPO=correctivo; PRIORIDAD=alta; ESTADO=cerrado; APERTURA=2026-10-03; DIAGNOSTICO=pendiente; CIERRE=NA"}</script>
+  <script id="examples" type="application/json">{"valid":"TICKET=TK-001; USUARIO=Maria_Lopez; AREA=Contabilidad; EQUIPO=EQ-001; TIPO_DE_EQUIPO=laptop; UBICACION=Piso_2_Oficina_15; TIPO_DE_ATENCION=soporte; DETALLE_DEL_PROBLEMA=equipo_no_enciende; PRIORIDAD=alta; FECHA_DE_APERTURA=2026-10-01","invalid":"TICKET=TK-002; USUARIO=Juan_Perez; AREA=Logistica; EQUIPO=EQ-003; TIPO_DE_EQUIPO=router; UBICACION=Piso_1_Almacen; TIPO_DE_ATENCION=mantenimiento; DETALLE_DEL_PROBLEMA=equipo_no_enciende; PRIORIDAD=alta; FECHA_DE_APERTURA=2026-02-30"}</script>
 </body>
 </html>
-
-

@@ -1,4 +1,5 @@
-const examples = JSON.parse(document.getElementById('examples').textContent);
+const examplesNode = document.getElementById('examples');
+const examples = examplesNode ? JSON.parse(examplesNode.textContent) : { valid: '', invalid: '' };
 const input = document.getElementById('ticketText');
 const fileInput = document.getElementById('fileInput');
 const dropZone = document.getElementById('dropZone');
@@ -54,6 +55,7 @@ async function analyze() {
     renderStages(result);
     renderTokenDetails(result.all_tokens);
     renderSyntaxTree(result.tokens, Boolean(result.syntax));
+    renderSemanticTree(result.tokens, result.semantic, Boolean(result.syntax));
     jsonOutput.textContent = result.valid ? JSON.stringify(result.data, null, 2) : 'La salida JSON está disponible para tickets válidos.';
     copyButton.disabled = !result.valid;
     document.getElementById('step-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -65,32 +67,64 @@ async function analyze() {
   }
 }
 
-function automatonSvg(lexeme, nondeterministic) {
-  // These diagrams accept this exact lexeme, not every value in the regex class.
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 440 118');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `${nondeterministic ? 'AFN' : 'AFD'} para el valor ${lexeme}`);
-  const ns = 'http://www.w3.org/2000/svg';
-  const add = (tag, attrs, label) => {
-    const el = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
-    if (label !== undefined) el.textContent = label;
-    svg.append(el);
+function automatonModel(token) {
+  const fixed = {
+    ID_TICKET: { states: ['q0', 'q1', 'q2', 'q3', 'q4'], start: 'q0', accept: ['q4'], transitions: [['q0','TK-','q1'],['q1','D','q2'],['q2','D','q3'],['q3','D','q4']], note: 'TK- representa las tres transiciones literales T, K y guion; D = {0,…,9}.' },
+    ID_EQUIPO: { states: ['q0', 'q1', 'q2', 'q3', 'q4'], start: 'q0', accept: ['q4'], transitions: [['q0','EQ-','q1'],['q1','D','q2'],['q2','D','q3'],['q3','D','q4']], note: 'EQ- representa las tres transiciones literales E, Q y guion; D = {0,…,9}.' },
+    FECHA: { states: Array.from({length: 11}, (_,i)=>`q${i}`), start: 'q0', accept: ['q10'], transitions: [...Array.from({length:4},(_,i)=>[`q${i}`,'D',`q${i+1}`]),['q4','-', 'q5'],['q5','D','q6'],['q6','D','q7'],['q7','-','q8'],['q8','D','q9'],['q9','D','q10']], note: 'D = {0,…,9}. El formato es AAAA-MM-DD; la existencia real del día/mes se valida en la etapa semántica.' },
+    USUARIO: { states:['q0','q1','q2'], start:'q0', accept:['q1'], transitions:[['q0','Letra','q1'],['q1','Letra','q1'],['q1','_','q2'],['q2','Letra','q1']], note:'Letra = {A–Z, a–z}. No acepta guion bajo al final ni dos guiones bajos seguidos.' },
+    TIPO_EQUIPO: { states:['q0','q1','q2'], start:'q0', accept:['q1'], transitions:[['q0','Alfanumérico','q1'],['q1','Alfanumérico','q1'],['q1','_','q2'],['q2','Alfanumérico','q1']], note:'Alfanumérico = {A–Z, a–z, 0–9}. El mismo patrón se usa para UBICACION.' },
+    UBICACION: { states:['q0','q1','q2'], start:'q0', accept:['q1'], transitions:[['q0','Alfanumérico','q1'],['q1','Alfanumérico','q1'],['q1','_','q2'],['q2','Alfanumérico','q1']], note:'Alfanumérico = {A–Z, a–z, 0–9}. El mismo patrón se usa para TIPO_DE_EQUIPO.' },
+    DETALLE_PROBLEMA: { states:['q0','q1'], start:'q0', accept:['q1'], transitions:[['q0','[a-z_]','q1'],['q1','[a-z_]','q1']], note:'Acepta una o más letras minúsculas o guion bajo, según la expresión regular [a-z_]+.' },
   };
-  const nodes = nondeterministic ? [55, 210, 385] : [80, 350];
-  add('line', { x1: 6, y1: 72, x2: nodes[0] - 25, y2: 72, stroke: '#243e60', 'stroke-width': 2 });
-  nodes.forEach((x, index) => {
-    if (index > 0) {
-      add('line', { x1: nodes[index - 1] + 25, y1: 72, x2: x - 30, y2: 72, stroke: '#243e60', 'stroke-width': 2 });
-      add('polygon', { points: `${x - 30},67 ${x - 30},77 ${x - 22},72`, fill: '#243e60' });
-      add('text', { x: (nodes[index - 1] + x) / 2, y: 48, 'text-anchor': 'middle', 'font-size': 12, fill: '#183a66' }, nondeterministic && index === 1 ? 'ε' : lexeme);
+  if (fixed[token.token]) return fixed[token.token];
+  const values = token.token === 'AREA' ? ['Administracion','Contabilidad','Recursos_Humanos','Ventas','Logistica'] : token.token === 'TIPO_ATENCION' ? ['soporte','mantenimiento'] : token.token === 'PRIORIDAD' ? ['baja','media','alta'] : [token.lexeme];
+  return { states:['q0','q1'], start:'q0', accept:['q1'], transitions:values.map(value=>['q0',value,'q1']), note:'Cada rótulo abrevia la ruta carácter por carácter para una palabra completa del conjunto finito indicado.' };
+}
+
+function automatonSvg(model, mode) {
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 560 170');svg.setAttribute('role','img');svg.setAttribute('aria-label',`${mode} del patrón del token`);
+  const ns='http://www.w3.org/2000/svg';const add=(tag,attrs,label)=>{const el=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))el.setAttribute(k,String(v));if(label!==undefined)el.textContent=label;svg.append(el);};
+  const states=model.states;const y=85;const gap=Math.min(105,480/Math.max(1,states.length-1));const startX=45;const xOf=i=>startX+i*gap;
+  add('text',{x:5,y:y+4,'font-size':11,fill:'#243e60'},'Inicio');add('line',{x1:32,y1:y,x2:xOf(0)-24,y2:y,stroke:'#243e60','stroke-width':2});add('polygon',{points:`${xOf(0)-25},${y-5} ${xOf(0)-25},${y+5} ${xOf(0)-18},${y}`,fill:'#243e60'});
+  states.forEach((state,i)=>{const x=xOf(i);const accepting=model.accept.includes(state);if(accepting)add('circle',{cx:x,cy:y,r:24,fill:'none',stroke:'#28a36a','stroke-width':2});add('circle',{cx:x,cy:y,r:19,fill:accepting?'#e1f5e8':'#e8f1ff',stroke:'#34506e','stroke-width':2});add('text',{x,y:y+4,'text-anchor':'middle','font-size':11,fill:'#172b43'},state);});
+  const stateIndex=Object.fromEntries(states.map((s,i)=>[s,i]));
+  const pairCounts=new Map();
+  for(const [from,,to] of model.transitions){const key=`${from}->${to}`;pairCounts.set(key,(pairCounts.get(key)||0)+1);}
+  const pairOffsets=new Map();
+  model.transitions.forEach(([from,symbol,to])=>{
+    const a=xOf(stateIndex[from]),b=xOf(stateIndex[to]),label=String(symbol);
+    if(from===to){
+      const loopIndex=pairOffsets.get(`${from}->${to}`)||0;pairOffsets.set(`${from}->${to}`,loopIndex+1);
+      const lift=42+loopIndex*18;
+      add('path',{d:`M ${a-14} ${y-15} C ${a-34} ${y-lift}, ${a+34} ${y-lift}, ${a+14} ${y-15}`,fill:'none',stroke:'#34506e','stroke-width':1.6});
+      add('text',{x:a,y:y-lift+7,'text-anchor':'middle','font-size':10,fill:'#183a66'},label);
+      return;
     }
-    if (index === nodes.length - 1) add('circle', { cx: x, cy: 72, r: 27, fill: 'none', stroke: '#1d5bd7', 'stroke-width': 2 });
-    add('circle', { cx: x, cy: 72, r: 22, fill: index === nodes.length - 1 ? '#e7f0ff' : '#fff', stroke: '#243e60', 'stroke-width': 2 });
-    add('text', { x, y: 77, 'text-anchor': 'middle', 'font-size': 14, fill: '#0c1a2d' }, index === nodes.length - 1 ? 'qf' : `q${index}`);
+    const key=`${from}->${to}`,count=pairCounts.get(key)||1,index=pairOffsets.get(key)||0;pairOffsets.set(key,index+1);
+    const centered=index-(count-1)/2,curve=centered*22;
+    const labelText=label.length>28?`${label.slice(0,25)}…`:label;
+    if(count>1){
+      const controlY=y-32-Math.abs(centered)*12;
+      add('path',{d:`M ${a+19} ${y-5} Q ${(a+b)/2} ${controlY} ${b-21} ${y-5}`,fill:'none',stroke:'#34506e','stroke-width':1.4});
+      add('polygon',{points:`${b-25},${y-8} ${b-16},${y-5} ${b-24},${y-1}`,fill:'#34506e'});
+      add('text',{x:(a+b)/2,y:controlY-4,'text-anchor':'middle','font-size':9,fill:'#183a66'},labelText);
+    }else{
+      add('line',{x1:a+20,y1:y,x2:b-24,y2:y,stroke:'#34506e','stroke-width':1.5});
+      add('polygon',{points:`${b-26},${y-4} ${b-26},${y+4} ${b-20},${y}`,fill:'#34506e'});
+      add('text',{x:(a+b)/2,y:y-12+curve,'text-anchor':'middle','font-size':9,fill:'#183a66'},labelText);
+    }
   });
   return svg;
+}
+
+function renderAutomatonPanel(token, mode) {
+  const model=automatonModel(token);const box=document.createElement('div');box.className=`diagram-box automaton-${mode.toLowerCase()}`;
+  const heading=document.createElement('h5');heading.textContent=mode==='AFND'?'AFND · Autómata finito no determinista':'AFD · Autómata finito determinista';box.append(heading,automatonSvg(model,mode));
+  const details=document.createElement('details');details.className='transition-details';const summary=document.createElement('summary');summary.textContent='Estados, alfabeto y tabla de transiciones';details.append(summary);
+  const info=document.createElement('p');info.className='automaton-note';info.textContent=`Estados: ${model.states.join(', ')} · Inicial: ${model.start} · Aceptación: ${model.accept.join(', ')}. ${model.note}`;details.append(info);
+  const table=document.createElement('table');table.className='transition-table';table.innerHTML='<thead><tr><th>Desde</th><th>Símbolo / entrada</th><th>Hacia</th></tr></thead>';const tbody=document.createElement('tbody');
+  model.transitions.forEach(([from,symbol,to])=>{const tr=document.createElement('tr');for(const value of [from,symbol,to]){const td=document.createElement('td');td.textContent=value;tr.append(td);}tbody.append(tr);});table.append(tbody);details.append(table);box.append(details);return box;
 }
 
 function renderTokenDetails(tokens) {
@@ -108,12 +142,8 @@ function renderTokenDetails(tokens) {
     meta.append(value, location);
     const regex = document.createElement('div'); regex.className = 'regex-line'; regex.textContent = `Expresión regular de ${token.token}: ${token.pattern}`;
     const diagrams = document.createElement('div'); diagrams.className = 'automata-grid';
-    for (const [label, nondeterministic] of [['AFN del valor', true], ['AFD del valor', false]]) {
-      const box = document.createElement('div'); box.className = 'diagram-box';
-      const heading = document.createElement('h5'); heading.textContent = label;
-      box.append(heading, automatonSvg(token.lexeme, nondeterministic)); diagrams.append(box);
-    }
-    const path = document.createElement('p'); path.className = 'tree-path'; path.textContent = `Árbol: start → ${token.token} → ${token.lexeme}`;
+    diagrams.append(renderAutomatonPanel(token,'AFND'),renderAutomatonPanel(token,'AFD'));
+    const path = document.createElement('p'); path.className = 'tree-path'; path.textContent = `Reconocimiento léxico: ${token.token} → ${token.lexeme}`;
     card.append(title, meta, regex, diagrams, path); container.append(card);
   });
 }
@@ -122,16 +152,34 @@ function renderSyntaxTree(tokens, validSyntax) {
   const tree = document.getElementById('syntaxTree'); tree.replaceChildren();
   tree.classList.toggle('empty-panel', !validSyntax);
   if (!validSyntax) { tree.textContent = 'El árbol completo se muestra cuando la sintaxis es válida.'; return; }
-  const root = document.createElement('div'); root.className = 'tree-root'; root.textContent = 'start'; tree.append(root);
-  const branches = document.createElement('div'); branches.className = 'tree-branches';
-  for (const token of tokens) {
-    const branch = document.createElement('div'); branch.className = 'tree-branch';
-    const name = document.createElement('strong'); name.textContent = token.token;
-    const leaf = document.createElement('span'); leaf.textContent = token.lexeme;
-    branch.append(name, leaf); branches.append(branch);
-  }
-  tree.append(branches);
-  const note = document.createElement('p'); note.className = 'tree-note'; note.textContent = 'Vista simplificada del árbol: los literales y separadores no se muestran porque Lark los omite en esta configuración.'; tree.append(note);
+  renderGeneralTree(tree, 'SINTÁCTICO GENERAL', tokens.map(token => ({label:`${token.field.toUpperCase()}: ${token.lexeme}`, state:'ok'})));
+}
+
+function renderSemanticTree(tokens, checks, validSyntax) {
+  const tree = document.getElementById('semanticTree'); tree.replaceChildren();
+  tree.classList.toggle('empty-panel', !validSyntax);
+  if (!validSyntax) { tree.textContent = 'Se genera cuando el ticket tiene una estructura sintáctica válida.'; return; }
+  const statusFor = rule => checks.find(check => check.rule === rule)?.ok;
+  const fields = tokens.map(token => {
+    let state = 'ok';
+    if (token.field === 'fecha_de_apertura' && statusFor('Fecha existente') === false) state = 'error';
+    if (token.field === 'prioridad' && statusFor('Prioridad base del área') === false) state = 'error';
+    return {label:`${token.field.toUpperCase()}: ${token.lexeme}`,state};
+  });
+  renderGeneralTree(tree, 'SEMÁNTICO GENERAL', fields);
+  const note = document.createElement('p'); note.className = 'tree-note';
+  note.textContent = checks.length ? checks.map(check => `${check.ok ? '✓' : '✕'} ${check.rule}: ${check.detail}`).join(' · ') : 'Sin reglas semánticas para mostrar.';
+  tree.append(note);
+}
+
+function renderGeneralTree(container, rootLabel, children) {
+  const diagram = document.createElement('div'); diagram.className = 'general-tree';
+  const root = document.createElement('div'); root.className = 'general-tree-root'; root.textContent = rootLabel;
+  const edges = document.createElement('div'); edges.className = 'general-tree-edges';
+  children.forEach(() => { const edge = document.createElement('span'); edge.className = 'general-tree-edge'; edges.append(edge); });
+  const nodes = document.createElement('div'); nodes.className = 'general-tree-nodes';
+  children.forEach(child => { const node = document.createElement('div'); node.className = `general-tree-node ${child.state}`; node.textContent = child.label; nodes.append(node); });
+  diagram.append(root, edges, nodes); container.append(diagram);
 }
 
 function renderStages(result) {
@@ -172,34 +220,31 @@ function renderStages(result) {
 }
 
 function analyzeTicket(text) {
-  const result = {valid:false,message:'',stage:'input',tokens:[],all_tokens:[],syntax:null,semantic:[],data:null};
-  if (!text.trim()) { result.message='Escribe un ticket o carga un archivo TXT.'; return result; }
-  const fields=['ticket','equipo','tipo','prioridad','estado','apertura','diagnostico','cierre'];
-  const specs=[['TICKET','keyword'],['ID','[A-Z]{2}-[0-9]{3}'],[';','sep'],['EQUIPO','keyword'],['=','sep'],['ID','[A-Z]{2}-[0-9]{3}'],[';','sep'],['TIPO','keyword'],['=','sep'],['TIPO','preventivo|correctivo'],[';','sep'],['PRIORIDAD','keyword'],['=','sep'],['PRIORIDAD','baja|media|alta'],[';','sep'],['ESTADO','keyword'],['=','sep'],['ESTADO','abierto|asignado|en_proceso|cerrado'],[';','sep'],['APERTURA','keyword'],['=','sep'],['FECHA','[0-9]{4}-[0-9]{2}-[0-9]{2}'],[';','sep'],['DIAGNOSTICO','keyword'],['=','sep'],['VALOR','[a-z_]+'],[';','sep'],['CIERRE','keyword'],['=','sep'],['CIERRE','(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|NA)']];
-  let pos=0, line=1, col=1, vals=[];
-  const advance=s=>{for(const c of s){if(c==='\n'){line++;col=1;}else col++;}};
-  for (const [name,kind] of specs) {
-    const ws=text.slice(pos).match(/^\s*/)[0]; advance(ws); pos+=ws.length;
-    const re=kind==='sep'?new RegExp('^'+name):kind==='keyword'?new RegExp('^'+name):new RegExp('^(?:'+kind+')');
-    const m=text.slice(pos).match(re);
-    if(!m){result.stage=kind==='keyword'||kind==='sep'?'syntactic':'lexical'; result.message=(result.stage==='lexical'?'Caracter o valor no reconocido':'Estructura incorrecta')+' en linea '+line+', columna '+col+'.'; return result;}
-    const value=m[0], startLine=line,startCol=col; advance(value);pos+=value.length;
-    if(kind!=='keyword'&&kind!=='sep'){const field=fields[vals.length]; vals.push(value); const token=name==='CIERRE'?(value==='NA'?'NA':'FECHA'):name; result.tokens.push({field,token,lexeme:value,pattern:({'ID':'[A-Z]{2}-[0-9]{3}','TIPO':'preventivo|correctivo','PRIORIDAD':'baja|media|alta','ESTADO':'abierto|asignado|en_proceso|cerrado','FECHA':'[0-9]{4}-[0-9]{2}-[0-9]{2}','VALOR':'[a-z_]+' ,'NA':'NA'})[token],line:startLine,column:startCol}); }
+  const result={valid:false,message:'',stage:'input',tokens:[],all_tokens:[],syntax:null,semantic:[],data:null};
+  if(!text.trim()){result.message='Escribe un ticket o carga un archivo TXT.';return result;}
+  const fields=[['ticket','TICKET','ID_TICKET',/^TK-[0-9]{3}$/],['usuario','USUARIO','USUARIO',/^[A-Za-z]+(_[A-Za-z]+)*$/],['area','AREA','AREA',/^(Administracion|Contabilidad|Recursos_Humanos|Ventas|Logistica)$/],['equipo','EQUIPO','ID_EQUIPO',/^EQ-[0-9]{3}$/],['tipo_de_equipo','TIPO_DE_EQUIPO','TIPO_EQUIPO',/^[A-Za-z0-9]+(_[A-Za-z0-9]+)*$/],['ubicacion','UBICACION','UBICACION',/^[A-Za-z0-9]+(_[A-Za-z0-9]+)*$/],['tipo_de_atencion','TIPO_DE_ATENCION','TIPO_ATENCION',/^(soporte|mantenimiento)$/],['detalle_del_problema','DETALLE_DEL_PROBLEMA','DETALLE_PROBLEMA',/^[a-z_]+$/],['prioridad','PRIORIDAD','PRIORIDAD',/^(baja|media|alta)$/],['fecha_de_apertura','FECHA_DE_APERTURA','FECHA',/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/]];
+  const patterns={ID_TICKET:'TK-[0-9]{3}',USUARIO:'[A-Za-z]+(_[A-Za-z]+)*',AREA:'Administracion|Contabilidad|Recursos_Humanos|Ventas|Logistica',ID_EQUIPO:'EQ-[0-9]{3}',TIPO_EQUIPO:'[A-Za-z0-9]+(_[A-Za-z0-9]+)*',UBICACION:'[A-Za-z0-9]+(_[A-Za-z0-9]+)*',TIPO_ATENCION:'soporte|mantenimiento',DETALLE_PROBLEMA:'[a-z_]+',PRIORIDAD:'baja|media|alta',FECHA:'[0-9]{4}-[0-9]{2}-[0-9]{2}'};
+  const keywords=['TICKET','USUARIO','AREA','EQUIPO','TIPO_DE_EQUIPO','UBICACION','TIPO_DE_ATENCION','DETALLE_DEL_PROBLEMA','PRIORIDAD','FECHA_DE_APERTURA'];
+  let pos=0,line=1,col=1;const advance=s=>{for(const ch of s){if(ch==='\n'){line++;col=1;}else col++;}};
+  const fail=(stage,message)=>{result.stage=stage;result.message=message;return result;};
+  for(let i=0;i<fields.length;i++){
+    const ws=text.slice(pos).match(/^\s*/)[0];advance(ws);pos+=ws.length;
+    const [field,key,tokenName,pattern]=fields[i];
+    const km=text.slice(pos).match(/^[A-Z_]+/);
+    if(!km||km[0]!==key)return fail('syntactic',`Se esperaba el campo ${key} en línea ${line}, columna ${col}.`);
+    const keywordStart={line,column:col};advance(km[0]);pos+=km[0].length;result.all_tokens.push({field:'palabra clave',token:key,lexeme:key,pattern:key,line:keywordStart.line,column:keywordStart.column});
+    let w=text.slice(pos).match(/^\s*/)[0];advance(w);pos+=w.length;if(text[pos]!=='=')return fail('syntactic',`Se esperaba "=" después de ${key} en línea ${line}, columna ${col}.`);result.all_tokens.push({field:'separador',token:'=',lexeme:'=',pattern:'=',line,column:col});advance('=');pos++;
+    w=text.slice(pos).match(/^\s*/)[0];advance(w);pos+=w.length;const vm=text.slice(pos).match(/^[^\s;=]+/);if(!vm)return fail('lexical',`Falta el valor de ${key} en línea ${line}, columna ${col}.`);
+    const value=vm[0];if(!pattern.test(value))return fail('lexical',`Valor "${value}" no válido para ${key} en línea ${line}, columna ${col}.`);
+    const valueStart={line,column:col};advance(value);pos+=value.length;result.tokens.push({field,token:tokenName,lexeme:value,pattern:patterns[tokenName],...valueStart});result.all_tokens.push({field,token:tokenName,lexeme:value,pattern:patterns[tokenName],...valueStart});
+    if(i<fields.length-1){w=text.slice(pos).match(/^\s*/)[0];advance(w);pos+=w.length;if(text[pos]!==';')return fail('syntactic',`Se esperaba ";" después de ${key} en línea ${line}, columna ${col}.`);result.all_tokens.push({field:'separador',token:';',lexeme:';',pattern:';',line,column:col});advance(';');pos++;}
   }
-  const tail=text.slice(pos); if(tail.trim()){result.stage='syntactic';result.message='Estructura incorrecta: hay contenido adicional después del ticket.';return result;}
-  const data=Object.fromEntries(fields.map((f,i)=>[f,vals[i]]));
-  result.syntax={valid:true,rule:'start',fields:vals.length};
-  const check=(rule,ok,detail)=>result.semantic.push({rule,ok,detail:ok?'Cumple':detail});
-  check('Codigo de ticket',data.ticket.startsWith('TK-'),'El codigo debe empezar con TK-.');
-  check('Codigo de equipo',data.equipo.startsWith('EQ-'),'El codigo debe empezar con EQ-.');
-  let opening,closing,datesOk=true;try{opening=new Date(data.apertura+'T00:00:00Z'); if(Number.isNaN(+opening)||opening.toISOString().slice(0,10)!==data.apertura)throw 0; if(data.cierre!=='NA'){closing=new Date(data.cierre+'T00:00:00Z');if(Number.isNaN(+closing)||closing.toISOString().slice(0,10)!==data.cierre)throw 0;}}catch{datesOk=false;}
-  check('Fechas existentes',datesOk,'Una fecha no existe en el calendario.');
-  const closed=data.estado==='cerrado';check('Cierre completo',!closed||(data.diagnostico!=='pendiente'&&data.cierre!=='NA'),'Un ticket cerrado necesita diagnostico y fecha de cierre.');
-  check('Cierre coherente',closed||data.cierre==='NA','Un ticket no cerrado no debe tener fecha de cierre.');
-  check('Orden temporal',!datesOk||!closing||closing>=opening,'El cierre no puede ser anterior a la apertura.');
-  const err=result.semantic.find(c=>!c.ok);if(err){result.stage='semantic';result.message=err.detail;return result;}
-  result.valid=true;result.stage='complete';result.message='Ticket valido: cumple la gramatica y las reglas de negocio.';result.data=data;
-  const all=[]; const lexemes=[['TICKET','keyword'],['ID','value'],[';','sep'],['EQUIPO','keyword'],['=','sep'],['ID','value'],[';','sep'],['TIPO','keyword'],['=','sep'],['TIPO','value'],[';','sep'],['PRIORIDAD','keyword'],['=','sep'],['PRIORIDAD','value'],[';','sep'],['ESTADO','keyword'],['=','sep'],['ESTADO','value'],[';','sep'],['APERTURA','keyword'],['=','sep'],['FECHA','value'],[';','sep'],['DIAGNOSTICO','keyword'],['=','sep'],['VALOR','value'],[';','sep'],['CIERRE','keyword'],['=','sep'],['CIERRE','value']];
-  let k=0, scan=0;for(const [label,kind] of lexemes){const m=text.slice(scan).match(/^\s*([^\s;=]+)/);let lex;if(kind==='sep'){lex=label;scan=text.indexOf(label,scan)+1;}else{lex=m?.[1]||label;scan=text.indexOf(lex,scan)+lex.length;}const token=kind==='value'?result.tokens[k++]:null;all.push({field:kind==='value'?token.field:kind==='sep'?'separador':'palabra clave',token:token?.token||label,lexeme:lex,pattern:token?.pattern||'literal',line:1,column:1});} result.all_tokens=all;
-  return result;
+  if(text.slice(pos).trim())return fail('syntactic','Hay contenido adicional después del ticket.');
+  const values=result.tokens.map(t=>t.lexeme);const data=Object.fromEntries(fields.map(([field],i)=>[field,values[i]]));result.syntax={valid:true,rule:'start',fields:values.length};
+  let dateOk=true;const dt=data.fecha_de_apertura;if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)){dateOk=false;}else{const [y,m,d]=dt.split('-').map(Number);const parsed=new Date(Date.UTC(y,m-1,d));dateOk=parsed.getUTCFullYear()===y&&parsed.getUTCMonth()===m-1&&parsed.getUTCDate()===d;}
+  result.semantic.push({rule:'Fecha existente',ok:dateOk,detail:dateOk?'Cumple':'La fecha de apertura no existe en el calendario.'});
+  const priorityByArea={Administracion:'media',Contabilidad:'alta',Recursos_Humanos:'media',Ventas:'alta',Logistica:'baja'};const expected=priorityByArea[data.area];const priorityOk=data.prioridad===expected;
+  result.semantic.push({rule:'Prioridad base del área',ok:priorityOk,detail:priorityOk?'Cumple':`Para el área ${data.area}, la prioridad base definida es ${expected}.`});
+  const error=result.semantic.find(check=>!check.ok);if(error)return fail('semantic',error.detail);
+  result.valid=true;result.stage='complete';result.message='Ticket válido: cumple la gramática y las reglas de negocio.';result.data=data;return result;
 }
